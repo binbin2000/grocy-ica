@@ -31,3 +31,9 @@ Offer confirmed stock, separately estimated stock and interval-only modes per pr
 Choose ICA shopping list or Handla Online cart on every export of selected open Grocy lines. Support optional split by line. List entries may use text. Cart lines require verified store-specific identifiers, availability and pack size. Review unavailable items, alternatives and any transfer to the store list. Preserve unrelated entries, show the delta and recheck before applying. Never submit an order. Track each destination independently.
 
 Admin views cover connection status, import exceptions, mappings, price trends, forecasts, previews, confirmations and operation history. Only offer undo where an attributable change can be safely reversed. Require authentication for admin data and actions.
+
+## Home Assistant OS and Family Hub
+
+Use Home Assistant OS as the primary household frontend. Keep Grocy external and authoritative for stock. Preserve independent Compose operation. The Supervisor app exposes an admin panel via Ingress with no public port. Manual test imports must distinguish preview from persistence. Show final historical purchases, merchandise cost and import exceptions without changing inventory. Keep credentials inside server-side options. Do not send secrets to dashboards.
+
+A later integration will expose household-safe summaries and explicit actions to Home Assistant. Reserve administration, export approval and receipt confirmation for authorized operators. Family cards should support Swedish mobile and tablet views. Keep calendars, chores, personal views and Mealie orchestration in the separate Family Hub project.

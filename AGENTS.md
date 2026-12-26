@@ -10,7 +10,7 @@ Read README.md, SPECIFICATION.md, ARCHITECTURE.md and ROADMAP.md before changing
 - Use read-only IMAP with TLS verification and non-marking fetches. Treat mail as untrusted input. Never execute embedded content, follow email links or render raw HTML.
 - Keep secrets, session files, raw mail, identifiers and local databases out of Git, logs and CI artifacts. Generate fictional MIME examples in tests. No real account access in automated tests.
 - Disable external writes by default. Support previews and explicit approval. Never blindly retry an uncertain remote write. Reconcile or mark it for review.
-- Keep family portal, Home Assistant and Mealie out of the initial build. No external AI dependency.
+- Support Home Assistant OS as the primary frontend. Keep the general family portal and Mealie outside the bridge. No external AI dependency.
 
 ## Delivery
 

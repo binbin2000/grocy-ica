@@ -1,0 +1,27 @@
+services:
+  bridge:
+    build: .
+    environment:
+      DATABASE: /data/history.sqlite
+      STORE: ${STORE:-1004219}
+      IMAP_HOST:
+      IMAP_ALIAS:
+      IMAP_USER:
+      IMAP_PASSWORD:
+    volumes:
+      - history:/data
+      - ./receipts:/mail:ro
+  admin:
+    profiles: [admin]
+    build: .
+    entrypoint: ["uvicorn", "bridge.api:app", "--host", "0.0.0.0", "--no-access-log"]
+    command: []
+    environment:
+      DATABASE: /data/history.sqlite
+      ADMIN_PASSWORD:
+    ports:
+      - "127.0.0.1:8080:8000"
+    volumes:
+      - history:/data
+volumes:
+  history:
