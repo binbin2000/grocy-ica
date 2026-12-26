@@ -1,0 +1,31 @@
+# Local credentials and sessions
+.env
+.env.*
+!.env.example
+secrets/
+sessions/
+handla_web.json
+*.pem
+*.key
+
+# Mail, purchase history and backups
+*.[eE][mM][lL]
+*.mbox
+*.sqlite*
+*.db
+*.db-*
+*.log
+data/
+backups/
+local/
+receipts/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+dist/
+*.egg-info/
