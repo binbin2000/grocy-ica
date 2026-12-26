@@ -1,17 +1,22 @@
-"""Private, read-only review console."""
+"""Private review console and Supervisor-only history import."""
 
 import os
 import secrets
 import sqlite3
 from contextlib import closing
-from datetime import date
+from datetime import date, datetime, timedelta
+from threading import Lock
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from starlette.concurrency import run_in_threadpool
 
-from .domain import migrate, prices
-from .history import connect
+from .domain import GrocyHTTP, migrate, prices
+from .history import connect, effective, ingest
+from .imap import mailbox
+from .mail import ZONE
+from .portal import PAGE
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -22,10 +27,24 @@ def database():
         yield db
 
 
-def auth(creds: HTTPBasicCredentials = Depends(HTTPBasic())):
+@app.middleware("http")
+async def ingress(request: Request, call_next):
+    if hasattr(app.state, "options") and (
+        not request.client or request.client.host != "172.30.32.2"
+    ):
+        return HTMLResponse(status_code=403)
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+def auth(creds: HTTPBasicCredentials | None = Depends(HTTPBasic(auto_error=False))):
+    if hasattr(app.state, "options"):
+        return
     password = os.getenv("ADMIN_PASSWORD", "")
     if (
-        not password
+        not creds
+        or not password
         or creds.username != "admin"
         or not secrets.compare_digest(password.encode(), creds.password.encode())
     ):
@@ -39,17 +58,106 @@ def ready(db: sqlite3.Connection = Depends(database)):
 
 @app.get("/", response_class=HTMLResponse, dependencies=[Depends(auth)])
 def home():
-    return """<!doctype html><html lang="sv"><meta charset="utf-8"><title>Inköp</title>
-    <style>body{font:18px system-ui;max-width:65rem;margin:5% auto;padding:1rem}
-    button{padding:.75rem;margin:.25rem}pre{white-space:pre-wrap}</style>
-    <h1>Inköpshistorik</h1><p>Skrivskyddad översikt · Externa skrivningar avstängda</p>
-    <button data-view="imports">Importavvikelser</button><button data-view="mappings">Produktkopplingar</button>
-    <button data-view="prices">Priser i öre</button><button data-view="suggestions">Förslag</button>
-    <button data-view="operations">Åtgärder</button><pre></pre>
-    <script>for(const b of document.querySelectorAll('button'))b.onclick=async()=>{
-    const r=await fetch('/api/v1/'+b.dataset.view)
-    document.querySelector('pre').textContent=r.ok?JSON.stringify(await r.json(),null,2):'Kunde inte läsa data'
-    }</script></html>"""
+    return PAGE
+
+
+def period():
+    end = datetime.now(ZONE).date()
+    return end - timedelta(
+        days=getattr(getattr(app.state, "options", None), "history_days", 365) - 1
+    ), end
+
+
+@app.get("/api/v1/overview", dependencies=[Depends(auth)])
+def overview(db: sqlite3.Connection = Depends(database)):
+    start, end = period()
+    orders = effective(db, start, end)
+    options = getattr(app.state, "options", None)
+    reviews = db.execute(
+        "SELECT COUNT(*) FROM messages WHERE outcome LIKE 'review:%'"
+    ).fetchone()[0]
+    return dict(
+        start=start,
+        end=end,
+        orders=len(orders),
+        net=sum(o["net"] for o in orders),
+        reviews=reviews,
+        ha=bool(options),
+        imap=bool(
+            options
+            and options.imap_host
+            and options.imap_password
+            and options.imap_alias
+            and options.imap_user
+        ),
+        grocy=bool(options and options.grocy_url and options.grocy_key),
+    )
+
+
+worker = Lock()
+
+
+def run_action(action: str, raw: bytes) -> dict:
+    opts = app.state.options
+    if action == "grocy":
+        if not opts.grocy_key:
+            raise ValueError
+        client = GrocyHTTP(opts.grocy_url, opts.grocy_key.get_secret_value())
+        with client.client:
+            return dict(products=len(client.products()))
+    start, end = period()
+    path = ":memory:" if action in ("preview", "imap") else os.environ["DATABASE"]
+    with closing(connect(path)) as db:
+        if action in ("preview", "save"):
+            results = [ingest(db, raw, start, end, opts.store)]
+        else:
+            results = mailbox(
+                db,
+                opts.mailbox(),
+                folder=opts.imap_folder,
+                start=start,
+                end=end,
+                store=opts.store,
+                sender=opts.imap_sender,
+            )
+        counts = dict(count=0, review=0, outside=0, new=0)
+        for result in results:
+            counts["count"] += 1
+            status = result["outcome"]
+            if status.startswith("review:"):
+                counts["review"] += 1
+            elif status == "outside":
+                counts["outside"] += 1
+            elif status != "duplicate":
+                counts["new"] += 1
+        return counts
+
+
+@app.post("/api/v1/{action}", dependencies=[Depends(auth)])
+async def action_handler(action: str, request: Request):
+    if not hasattr(app.state, "options") or action not in (
+        "preview",
+        "save",
+        "imap",
+        "sync",
+        "grocy",
+    ):
+        raise HTTPException(404)
+    if request.headers.get("x-grocy-ica") != "1":
+        raise HTTPException(403)
+    data = bytearray()
+    async for chunk in request.stream():
+        if len(data) + len(chunk) > 2_000_000:
+            raise HTTPException(413)
+        data.extend(chunk)
+    if not worker.acquire(False):
+        raise HTTPException(409)
+    try:
+        return await run_in_threadpool(run_action, action, bytes(data))
+    except Exception:
+        raise HTTPException(502, "Anslutningen eller importen misslyckades.") from None
+    finally:
+        worker.release()
 
 
 @app.get("/api/v1/{view}", dependencies=[Depends(auth)])

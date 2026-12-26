@@ -39,4 +39,18 @@ Implement shopping list first, then online cart. Test separate login expiry, unk
 
 ## M6 — Deployment and recovery
 
-Complete the admin UI, audit log and backup/restore runbook. Verify persistent state after Compose restart, private access, redaction and recovery of uncertain writes. Keep portal integrations separate.
+Complete the admin UI, audit log and backup/restore runbook. Verify persistent state after Compose restart, private access, redaction and recovery of uncertain writes. Keep the general family dashboard separate.
+
+## Family Hub delivery phases
+
+These phases describe deployment and user experience. The M1–M6 acceptance criteria above still apply.
+
+1. Supervisor app, Ingress, GHCR and independent Compose. Implemented for synthetic tests. Release, HA OS installation and restore validation pending.
+2. HACS integration with authenticated sensors, actions and events.
+3. Shared Grocy shopping list and Swedish Lovelace cards.
+4. ICA list and cart approval, receipt review and inventory reconciliation.
+5. External Mealie meal planning and ingredient calculation.
+6. Separate Family Hub dashboard for calendars, chores and reminders.
+7. Personal views, spending reports and opt-in notifications.
+
+Phases 2–7 are planned. Never enable checkout or automatic payment.

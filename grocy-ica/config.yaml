@@ -1,0 +1,30 @@
+name: Grocy-ICA
+slug: grocy_ica
+description: Inköpshistorik för ICA och anslutning till separat Grocy
+version: "0.1.0"
+url: https://github.com/binbin2000/grocy-ica
+image: ghcr.io/binbin2000/grocy-ica-ha
+arch: [amd64, aarch64]
+startup: application
+boot: auto
+init: false
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:cart-outline
+panel_title: Mat & inköp
+panel_admin: true
+options:
+  store: "1004219"
+  imap_folder: INBOX
+  history_days: 365
+schema:
+  store: str
+  history_days: int(1,3660)
+  imap_folder: str
+  imap_host: str?
+  imap_alias: str?
+  imap_user: str?
+  imap_password: password?
+  imap_sender: str?
+  grocy_url: url?
+  grocy_key: password?

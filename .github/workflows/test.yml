@@ -17,6 +17,9 @@ jobs:
       - run: docker compose config -q
       - run: docker compose build bridge
       - run: docker compose run --rm bridge summary
+      - run: docker build --target ha -t grocy-ica-ha:test .
+      - run: sh scripts/check-ha.sh
+      - run: docker run --rm --network none -v "$PWD/tests:/app/tests:ro" --entrypoint python grocy-ica-ha:test -m pytest -q -p no:cacheprovider
   publish:
     needs: test
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
@@ -48,3 +51,22 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/metadata-action@v5
+        id: ha
+        with:
+          images: ghcr.io/binbin2000/grocy-ica-ha
+          flavor: latest=false
+          tags: |
+            type=sha,format=long
+            type=semver,pattern={{version}}
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: ha
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.ha.outputs.tags }}
+          labels: ${{ steps.ha.outputs.labels }}

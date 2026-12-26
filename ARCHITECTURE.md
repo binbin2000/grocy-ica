@@ -40,3 +40,9 @@ Use secrets mounted at runtime, private networking, redacted logs and encrypted 
 - [Grocy OpenAPI](https://github.com/grocy/grocy/blob/master/grocy.openapi.json)
 - [ICA Handla store](https://handlaprivatkund.ica.se/stores/1004219)
 - [Unofficial ICA CLI](https://github.com/mar-schmidt/ica-cli) for evaluation. Verify current behavior and license before reuse. A product URL number may differ from the cart identifier.
+
+## Home Assistant deployment
+
+The Dockerfile has separate ha and cli targets. Supervisor starts bridge.ha, reads /data/options.json and runs one Uvicorn process as UID 10001 with SQLite under /data/history. Only direct connections from the Supervisor Ingress proxy at 172.30.32.2 are accepted. Forwarded addresses are ignored. Relative requests retain the authenticated Ingress path. No host port, HA token or privileged mode is requested. The standalone admin retains Basic authentication and has no import endpoints enabled.
+
+One process lock serializes manual imports. Preview uses a fresh in-memory database. Import scans again and commits per message, so a changing mailbox may differ from preview. One external HTTPS Grocy server can be checked via read-only product and quantity unit endpoints. No write adapters are wired. Future HACS traffic needs its own authenticated channel and authorization model. Do not relax the Ingress peer check to add it.

@@ -15,7 +15,7 @@ A self-hosted bridge between Grocy and ICA Sweden. Plan the next shop from past 
 
 Start with [the first milestone](ROADMAP.md#m1--read-only-history). Read [requirements](SPECIFICATION.md), [architecture](ARCHITECTURE.md) and [contributor instructions](AGENTS.md). Stack: Python, FastAPI, SQLite and Docker Compose for Portainer. Use synthetic mail for development.
 
-ICA connections are unofficial and require separate validation. The project is independent of ICA and Grocy. A family portal, Mealie and Home Assistant are outside this repository's initial scope.
+ICA connections are unofficial and require separate validation. The project is independent of ICA and Grocy. The general family dashboard and Mealie are separate projects.
 
 ### Local setup (Python 3.12 with Europe/Stockholm zone data)
 
@@ -68,3 +68,19 @@ Ensure UID 10001 can read the sample mount. Keep the console private on localhos
 ### Recovery
 
 Before upgrading, stop workers. Run python -m bridge backup /private/new.sqlite with DATABASE pointing to the existing database. For Compose use docker compose run --rm bridge backup /data/new.sqlite and copy the backup off the volume to encrypted storage. Restore to a fresh path with the same permissions, check PRAGMA integrity_check and compare summary totals before switching DATABASE. Keep the old copy until verified. A pending or uncertain operation may already have succeeded. Freeze writes, compare the remote transaction and quantities with the ledger and resolve discrepancies manually before resuming. Never delete an intent to retry it.
+
+## Home Assistant OS (phase 1)
+
+The experimental [Supervisor app](grocy-ica/DOCS.md) uses the same history services as Compose. Grocy stays on a separate server. The Swedish Ingress panel supports manual MIME and IMAP history previews, local persistence, reporting and an optional read-only Grocy connection check. No automatic import, HACS integration or family cards are enabled.
+
+The app store reads repository.yaml and grocy-ica/config.yaml from the default branch. The current PR alone cannot install the app. A maintainer must release the matching version and ensure the GHCR package is accessible to Supervisor. The workflow builds the separate HA target for amd64 and arm64. A v0.1.0 release tag produces ghcr.io/binbin2000/grocy-ica-ha:0.1.0. Keep the manifest version in sync with release tags. Main builds also publish latest and commit tags. The standalone image retains its CLI entry point.
+
+Local checks with fictional options
+
+```sh
+docker build --target ha -t grocy-ica-ha:test .
+sh scripts/check-ha.sh
+docker run --rm --network none -v "$PWD/tests:/app/tests:ro" --entrypoint python grocy-ica-ha:test -m pytest -q -p no:cacheprovider
+```
+
+The smoke check starts the actual app entrypoint, verifies direct HTTP access is rejected and checks storage as UID 10001. Tests simulate the trusted proxy and remote services. Supervisor installation, Ingress authentication in HA OS, ARM hardware and backup restoration in HA remain unverified.
