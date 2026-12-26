@@ -1,3 +1,9 @@
+# Home Assistant OS beta
+
+Add `https://github.com/binbin2000/grocy-ica#beta` in the Home Assistant app store. Follow [the Swedish test guide](grocy-ica/DOCS.md). Grocy-ICA Beta builds on the host from the app directory. No registry login or configured accounts are required. The stable release instructions below concern the separate main channel.
+
+For beta updates edit the root bridge sources, run `sh scripts/prepare-beta.sh`, increment the manifest prerelease number and update the changelog. Push to beta after review. CI checks the copied build context, tests the entrypoint and publishes amd64 and arm64 images at ghcr.io/binbin2000/grocy-ica-ha-beta with version, beta and SHA tags. Keep beta data separate from production.
+
 # grocy-ica
 
 A self-hosted bridge between Grocy and ICA Sweden. Plan the next shop from past purchases, choose an ICA shopping list or a Handla Online cart, and reconcile received goods with Grocy.

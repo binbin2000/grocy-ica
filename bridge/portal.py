@@ -18,6 +18,11 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}output{display:block;margin:.6re
 <article>Att granska<strong id="reviews">–</strong></article></div>
 <section id="controls" hidden><h2>Importera historik</h2>
 <p>Endast det syntetiska testformatet stöds. Historik påverkar aldrig lagersaldot.</p>
+<details><summary>Testa med fiktiva kvitton</summary>
+<p>Ladda ner en fil och välj den nedan. Använd samma dags filer. Testköpen sparas i betans historik.</p>
+<ol><li><a href="./examples/receipt.eml" download>Kvitto</a> · 50 kr, även efter upprepad import.</li>
+<li><a href="./examples/correction.eml" download>Rättelse</a> · ersätter köpet med 52 kr.</li>
+<li><a href="./examples/review.eml" download>Felaktig summa</a> · kräver granskning.</li></ol></details>
 <label>Välj ett testmejl <input id="mail" type="file" accept=".eml"></label><br>
 <button id="preview">Förhandsgranska fil</button>
 <button id="save" disabled>Importera fil</button>
@@ -60,7 +65,7 @@ for(const id of ['preview','save','imap','sync','grocy'])el(id).onclick=async()=
  const r=await api(id,local?file:'1');
  el('result').textContent=id==='grocy'?'Grocy svarar. Produkter: '+r.products:
  'Behandlade: '+r.count+' · Att granska: '+r.review+' · Utanför perioden: '+r.outside+' · Nya versioner: '+r.new;
- if(id==='preview'&&file===el('mail').files[0]&&r.new)el('save').disabled=false;
+ if(id==='preview'&&file===el('mail').files[0]&&(r.new||r.review))el('save').disabled=false;
  if(id==='imap'&&r.new)el('sync').disabled=false;
  await refresh()
  }catch(e){el('result').textContent=e.message}

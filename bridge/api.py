@@ -173,3 +173,17 @@ def report(view: str, db: sqlite3.Connection = Depends(database)):
     if view not in queries:
         raise HTTPException(404)
     return [dict(row) for row in db.execute(queries[view])]
+
+
+@app.get("/examples/{kind}.eml", dependencies=[Depends(auth)])
+def sample(kind: str):
+    from fastapi.responses import Response
+    from .examples import example
+
+    if kind not in ("receipt", "correction", "review"):
+        raise HTTPException(404)
+    return Response(
+        example(kind),
+        media_type="message/rfc822",
+        headers={"Content-Disposition": f'attachment; filename="{kind}.eml"'},
+    )

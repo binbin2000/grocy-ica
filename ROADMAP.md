@@ -1,3 +1,5 @@
+Beta channel — local Supervisor build and GHCR mirror. Synthetic test sequence in tests/test_ha.py covers receipt, replay, correction and review. HA OS hardware verification pending.
+
 # Delivery plan
 
 **Synthetic verification only.** Run python -m pytest -q. No live integration has been validated.

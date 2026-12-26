@@ -2,11 +2,11 @@
 
 Appen är experimentell. Använd syntetiska testmejl och simulerade tjänster tills format och anslutningar har verifierats. Grocy körs separat.
 
-## Installation efter publicering
+## Betatest i Home Assistant OS
 
-1. Öppna Inställningar → Appar → Appbutik. Lägg till https://github.com/binbin2000/grocy-ica under arkiv i menyn.
-2. Installera Grocy-ICA, starta appen och öppna webbgränssnittet. Visa panelen i sidomenyn om du vill.
-3. Börja med standardinställningarna. Inga konton behövs för filimport. Använd ett syntetiskt mejl enligt README med ett inköpsdatum inom perioden.
+1. Öppna Inställningar → Appar → Appbutik. Lägg till https://github.com/binbin2000/grocy-ica#beta under arkiv i menyn.
+2. Installera Grocy-ICA Beta och vänta på det lokala bygget, starta appen och öppna webbgränssnittet. Visa panelen i sidomenyn om du vill.
+3. Börja med standardinställningarna. Inga konton behövs för filimport. Öppna **Testa med fiktiva kvitton** och hämta ett kvitto direkt i appen.
 4. Välj fil, förhandsgranska och bekräfta importen. Kontrollera att varuvärdet är oförändrat efter en andra import. Den lokala filgränsen är 2 MB.
 
 ## Inställningar

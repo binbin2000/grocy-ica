@@ -113,3 +113,26 @@ def test_standalone(monkeypatch):
             ).status_code
             == 404
         )
+
+
+def test_demo(supervisor):
+    c, _ = supervisor
+    for name, value in [
+        ("receipt", 5000),
+        ("receipt", 5000),
+        ("correction", 5200),
+        ("review", 5200),
+    ]:
+        res = c.get(f"/examples/{name}.eml")
+        assert (
+            res.status_code == 200
+            and "attachment" in res.headers["content-disposition"]
+        )
+        assert (
+            c.post("/api/v1/save", headers=headers, content=res.content).status_code
+            == 200
+        )
+        summary = c.get("/api/v1/overview").json()
+        assert (summary["orders"], summary["net"]) == (1, value)
+    assert summary["reviews"] == 1
+    assert c.get("/examples/unknown.eml").status_code == 404

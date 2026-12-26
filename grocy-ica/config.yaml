@@ -1,9 +1,8 @@
-name: Grocy-ICA
-slug: grocy_ica
+name: Grocy-ICA Beta
+slug: grocy_ica_beta
 description: Inköpshistorik för ICA och anslutning till separat Grocy
-version: "0.1.0"
+version: "0.1.0-beta.1"
 url: https://github.com/binbin2000/grocy-ica
-image: ghcr.io/binbin2000/grocy-ica-ha
 arch: [amd64, aarch64]
 startup: application
 boot: auto
@@ -11,7 +10,7 @@ init: false
 ingress: true
 ingress_port: 8099
 panel_icon: mdi:cart-outline
-panel_title: Mat & inköp
+panel_title: Mat & inköp Beta
 panel_admin: true
 options:
   store: "1004219"
