@@ -1,6 +1,13 @@
 # Delivery plan
 
-All stages are planned. Record automated results separately from live verification.
+**Synthetic verification only.** Run python -m pytest -q. No live integration has been validated.
+
+- M1 CLI and migration implemented for fictional receipts. Real layouts, bounded downloads and a worker lease remain open. Corrections follow ingestion order.
+- M2 versioned aliases, explicit factors, mock-tested Grocy reads and price reports implemented. Barcode review, preference and creation workflows remain open.
+- M3 three modes, chronological backtest and feedback functions implemented. Callers must supply coverage and disjoint incoming and listed amounts. Scheduling, seasonality and integration with Grocy remain open.
+- M4 separate live staging, cutoff and intent tracking tested with fakes. Requires trusted reconciled input. Live intake, reversal, correction resolution and shopping line closure remain open.
+- M5 simulated list and cart deltas only. Real adapters, sessions, split selection UI and availability validation against ICA remain open.
+- M6 read-only Swedish console, backup CLI and recovery notes implemented. Write endpoints, full audit and operator workflows remain open.
 
 ## M1 — Read-only history
 

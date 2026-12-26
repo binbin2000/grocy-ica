@@ -2,7 +2,7 @@
 
 A self-hosted bridge between Grocy and ICA Sweden. Plan the next shop from past purchases, choose an ICA shopping list or a Handla Online cart, and reconcile received goods with Grocy.
 
-**Status — design only.** No application, credentials or live connections are included. The first release targets a read-only historical import. See [milestones](ROADMAP.md) for what counts as working.
+**Status — experimental.** M1 works with the synthetic layout below. M2–M6 are partial libraries and a read-only console. See [limitations](ROADMAP.md).
 
 ## Intended workflow
 
@@ -13,6 +13,58 @@ A self-hosted bridge between Grocy and ICA Sweden. Plan the next shop from past 
 
 ## Development
 
-Start with [the first milestone](ROADMAP.md#m1--read-only-history). Read [requirements](SPECIFICATION.md), [architecture](ARCHITECTURE.md) and [contributor instructions](AGENTS.md). Planned stack: Python, FastAPI, SQLite and Docker Compose for Portainer. Use synthetic mail for development.
+Start with [the first milestone](ROADMAP.md#m1--read-only-history). Read [requirements](SPECIFICATION.md), [architecture](ARCHITECTURE.md) and [contributor instructions](AGENTS.md). Stack: Python, FastAPI, SQLite and Docker Compose for Portainer. Use synthetic mail for development.
 
 ICA connections are unofficial and require separate validation. The project is independent of ICA and Grocy. A family portal, Mealie and Home Assistant are outside this repository's initial scope.
+
+### Local setup (Python 3.12 with Europe/Stockholm zone data)
+
+```sh
+python -m venv .venv
+. .venv/bin/activate
+pip install -r requirements.txt
+python -m pytest -q
+mkdir -p receipts
+python -c 'import runpy;open("receipts/example.eml","xb").write(runpy.run_path("tests/test_history.py")["mime"]())'
+python -m bridge local receipts/example.eml --year 2025 --preview
+python -m bridge local receipts/example.eml --year 2025
+python -m bridge summary --year 2025 --provisional
+```
+
+Preview uses an empty in-memory database. Counts reflect the batch alone. Import summaries cover effective orders across stores in the selected inclusive purchase date range. Default is January 1 through today in Stockholm. Picking and confirmation estimates require --provisional. Monetary fields are integer öre. The fictional Kvitto body uses one row per field, including explicit zeroes if applicable.
+
+```text
+Order: EXAMPLE
+Datum: 1 januari 2025
+Vara: Mjölk 1,5 L | 2 | st | 30 kr | 10 kr
+Avgift: 5 kr
+Bonus: 15 kr
+Totalt: 55 kr
+Att betala: 40 kr
+```
+
+Each Vara has name, quantity, unit, price each and total line discount. For a future authorized local comparison, keep a single exported MIME file outside Git and run local with --preview and its purchase year. Check net 5000, fee 500, total 5500, bonus 1500 and due 4000 for the example, or compare the corresponding fields to the original. Unknown layouts require review. Never share raw mail. Add synthetic regression cases before reprocessing.
+
+### Mailbox and containers
+
+Supply IMAP_HOST (TLS port 993), IMAP_USER, IMAP_PASSWORD and IMAP_ALIAS (unique stable account label) through the process environment. Use a private secret manager. STORE defaults to 1004219. DATABASE defaults to history.sqlite locally. Example syntax for a future authorized deployment only
+
+```sh
+python -m bridge imap --folder INBOX --sender example@example.invalid --start 2025-01-01 --end 2025-12-31 --preview
+```
+
+Remove --preview to persist. Use --reprocess after parser changes. Run one importer at a time. Cursor is scoped by alias, folder, sender, store and date range. A changed range triggers a full scan, including read messages. Sender filtering is local after download. Use a small dedicated folder. No raw MIME is retained. Historical imports have no stock or shopping writer.
+
+```sh
+docker compose build
+docker compose run --rm bridge local /mail/example.eml --year 2025
+docker compose run --rm bridge summary --year 2025
+# Set ADMIN_PASSWORD in the environment first
+docker compose --profile admin up -d admin
+```
+
+Ensure UID 10001 can read the sample mount. Keep the console private on localhost port 8080, username admin. Require TLS for any proxy. Only healthz is public. Tests use synthetic inputs offline after installation. GitHub Actions also builds and smoke-tests the image. Successful pushes to main publish latest and sha-<full commit> at ghcr.io/binbin2000/grocy-ica. Tags starting with v publish the tag and SHA. The publish job needs packages write access via GITHUB_TOKEN.
+
+### Recovery
+
+Before upgrading, stop workers. Run python -m bridge backup /private/new.sqlite with DATABASE pointing to the existing database. For Compose use docker compose run --rm bridge backup /data/new.sqlite and copy the backup off the volume to encrypted storage. Restore to a fresh path with the same permissions, check PRAGMA integrity_check and compare summary totals before switching DATABASE. Keep the old copy until verified. A pending or uncertain operation may already have succeeded. Freeze writes, compare the remote transaction and quantities with the ledger and resolve discrepancies manually before resuming. Never delete an intent to retry it.
