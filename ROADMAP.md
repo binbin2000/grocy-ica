@@ -1,3 +1,5 @@
+Beta 2 — verified synthetic hierarchy, EAN mapping, aliases, price conversion and demo cleanup. Production Grocy and ICA formats remain unverified.
+
 Beta channel — local Supervisor build and GHCR mirror. Synthetic test sequence in tests/test_ha.py covers receipt, replay, correction and review. HA OS hardware verification pending.
 
 # Delivery plan

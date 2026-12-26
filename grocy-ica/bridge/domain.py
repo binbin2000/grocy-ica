@@ -6,6 +6,7 @@ from statistics import median
 from typing import Protocol
 
 from .history import effective
+from .mail import valid_ean
 
 
 class GrocyRead(Protocol):
@@ -27,32 +28,65 @@ def migrate(db: sqlite3.Connection):
         COMMIT;
         """)
 
+    if db.execute("pragma user_version").fetchone()[0] == 2:
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("pragma user_version").fetchone()[0] == 2:
+                db.execute("ALTER TABLE mappings ADD COLUMN ean TEXT")
+                db.execute("CREATE INDEX mapping_code ON mappings(store,source,ean)")
+                db.execute("PRAGMA user_version=3")
+
 
 def approve(
     db: sqlite3.Connection,
-    grocy: GrocyRead,
+    grocy: GrocyRead | dict[str, str],
     store: str,
     name: str,
     source: str,
     product: str,
     factor: D,
     variant: str,
+    ean: str | None = None,
 ):
-    unit = grocy.products()[product]
-    if not factor.is_finite() or factor <= 0 or (source == "st" and unit == "kg"):
+    if ean is not None and not valid_ean(ean):
+        raise ValueError
+    unit = (grocy if isinstance(grocy, dict) else grocy.products())[product]
+    if (
+        not factor.is_finite()
+        or factor <= 0
+        or (
+            source == "st"
+            and unit.strip().casefold() in {"kg", "kilo", "kilogram", "g", "gram"}
+        )
+    ):
         raise ValueError
     with db:
         db.execute(
-            "INSERT INTO mappings VALUES(NULL,?,?,?,?,?,?,?)",
-            (store, name, source, product, unit, str(factor), variant),
+            "INSERT INTO mappings VALUES(NULL,?,?,?,?,?,?,?,?)",
+            (store, name, source, product, unit, str(factor), variant, ean),
         )
 
 
 def convert(db: sqlite3.Connection, store: str, line: dict) -> dict:
-    m = db.execute(
-        "SELECT * FROM mappings WHERE store=? AND name=? AND source=? ORDER BY id DESC LIMIT 1",
-        (store, line["name"], line["unit"]),
-    ).fetchone()
+    if line.get("ean"):
+        m = db.execute(
+            "SELECT * FROM mappings WHERE store=? AND source=? AND ean=? ORDER BY id DESC LIMIT 1",
+            (store, line["unit"], line["ean"]),
+        ).fetchone()
+    else:
+        matches = db.execute(
+            """SELECT * FROM mappings WHERE store=? AND name=? AND source=?
+            ORDER BY id DESC""",
+            (store, line["name"], line["unit"]),
+        ).fetchall()
+        m = next((x for x in matches if x["ean"] is None), None)
+        if m and any(
+            x["ean"]
+            and (x["product"], x["unit"], D(x["factor"]))
+            != (m["product"], m["unit"], D(m["factor"]))
+            for x in matches
+        ):
+            return {"review": line["name"]}
     if not m:
         return {"review": line["name"]}
     qty = D(line["quantity"]) * D(m["factor"])
@@ -185,14 +219,45 @@ class GrocyHTTP:
             follow_redirects=False,
         )
 
-    def products(self) -> dict[str, str]:
+    def catalog(self) -> dict[str, dict]:
         units = {
-            r["id"]: r["name"]
+            str(r["id"]): r["name"]
             for r in self.client.get("objects/quantity_units").raise_for_status().json()
         }
+        rows = self.client.get("objects/products").raise_for_status().json()
+        active = {
+            str(r["id"]): r for r in rows if r.get("active", 1) not in (0, "0", False)
+        }
+        parents = {
+            key: str(row["parent_product_id"])
+            for key, row in active.items()
+            if row.get("parent_product_id") not in (None, "", 0, "0")
+        }
+        groups = set(parents.values())
+        catalog = {}
+        for key, row in active.items():
+            path = []
+            seen = set()
+            current = key
+            while current in active and current not in seen:
+                seen.add(current)
+                path.append(active[current].get("name") or current)
+                if current not in parents:
+                    catalog[key] = dict(
+                        name=" › ".join(reversed(path)),
+                        unit=units[str(row["qu_id_stock"])],
+                        parent=parents.get(key),
+                        group=key in groups,
+                    )
+                    break
+                current = parents[current]
+        return catalog
+
+    def products(self) -> dict[str, str]:
         return {
-            str(r["id"]): units[r["qu_id_stock"]]
-            for r in self.client.get("objects/products").raise_for_status().json()
+            key: item["unit"]
+            for key, item in self.catalog().items()
+            if not item["group"]
         }
 
     def stock(self) -> dict[str, D]:

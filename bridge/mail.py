@@ -101,7 +101,14 @@ def parse(raw: bytes, store: str, sender: str = "") -> dict:
         value = value.strip()
         key = key.lower()
         if key == "vara":
-            name, q, unit, price, discount = map(str.strip, value.split("|"))
+            fields_line = list(map(str.strip, value.split("|")))
+            extra = {}
+            if len(fields_line) == 6:
+                ean = fields_line.pop()
+                if not valid_ean(ean):
+                    raise Review("ean")
+                extra["ean"] = ean
+            name, q, unit, price, discount = fields_line
             amount = number(q)
             if not name or not amount or unit not in ("st", "kg", "g", "l", "ml"):
                 raise Review("line")
@@ -111,6 +118,7 @@ def parse(raw: bytes, store: str, sender: str = "") -> dict:
                 raise Review("line")
             lines.append(
                 dict(
+                    **extra,
                     name=name,
                     pack=pack_size(name),
                     source=q,
@@ -156,3 +164,11 @@ def pack_size(name: str) -> dict | None:
     if match:
         return {"quantity": str(number(match[1])), "unit": match[2].lower()}
     return None
+
+
+def valid_ean(code: str) -> bool:
+    return (
+        bool(re.fullmatch(r"[0-9]{8}(?:[0-9]{5})?", code))
+        and sum(int(d) * (3 if i % 2 else 1) for i, d in enumerate(reversed(code))) % 10
+        == 0
+    )

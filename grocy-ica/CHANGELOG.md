@@ -1,3 +1,9 @@
+# 0.1.0-beta.2
+
+- Compact mobile navigation, receipt details, Swedish review messages and selective demo cleanup.
+- Read-only HTTPS Grocy catalog, product hierarchy and versioned local EAN and text aliases.
+- Back up before upgrading to SQLite schema 3.
+
 # 0.1.0-beta.1
 
 - Separate Supervisor beta installation, local builds and downloadable fictional receipts.

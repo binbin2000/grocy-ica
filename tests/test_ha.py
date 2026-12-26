@@ -136,3 +136,114 @@ def test_demo(supervisor):
         assert (summary["orders"], summary["net"]) == (1, value)
     assert summary["reviews"] == 1
     assert c.get("/examples/unknown.eml").status_code == 404
+
+
+def test_hierarchy_and_mapping(supervisor, monkeypatch):
+    import httpx
+
+    from bridge.domain import GrocyHTTP
+
+    c, path = supervisor
+    products = [
+        dict(id=1, name="Mjölk", qu_id_stock=1),
+        dict(id=2, name="Mellanmjölk", qu_id_stock="1", parent_product_id="1"),
+        dict(id=3, name="Borttagen", qu_id_stock=1, active=0),
+        dict(id=4, name="Fel", qu_id_stock=1, parent_product_id=4),
+        dict(id=5, name="Smör", qu_id_stock=1),
+    ]
+
+    def handle(req):
+        assert req.method == "GET" and req.url.scheme == "https"
+        return httpx.Response(
+            200,
+            json=products
+            if req.url.path.endswith("/products")
+            else [{"id": 1, "name": "liter"}],
+        )
+
+    monkeypatch.setattr(
+        "bridge.api.GrocyHTTP",
+        lambda url, key: GrocyHTTP(url, key, httpx.MockTransport(handle)),
+    )
+
+    def post(action, data):
+        return c.post("/api/v1/" + action, json=data, headers=headers)
+
+    catalog = post("catalog", {}).json()
+    assert set(catalog) == {"1", "2", "5"}
+    assert catalog["1"]["group"] and not catalog["5"]["group"]
+    assert catalog["2"]["name"] == "Mjölk › Mellanmjölk"
+    raw = c.get("/examples/receipt.eml").content
+    c.post("/api/v1/save", headers=headers, content=raw)
+
+    def link(key):
+        return post(
+            "map",
+            dict(
+                name="Testmjölk 1,5 L",
+                source="st",
+                factor="1,5",
+                product=key,
+                expected=catalog[key],
+            ),
+        )
+
+    assert link("1").status_code != 200
+    assert link("2").status_code == 200
+    products[1]["name"] = "Annan"
+    assert link("2").status_code != 200
+    assert len(c.get("/api/v1/mappings").json()) == 1
+    assert float(c.get("/api/v1/prices").json()[0]["amount"]) == 3
+    assert len(c.get("/api/v1/receipts").json()) == 1
+    assert not connect(str(path)).execute("SELECT * FROM operations").fetchall()
+
+
+def test_cleanup(supervisor):
+    c, path = supervisor
+    raw = c.get("/examples/receipt.eml").content
+    for data in (
+        raw,
+        raw.replace(b"DEMO-", b"KEEP-"),
+        c.get("/examples/review.eml").content,
+        b"unknown",
+    ):
+        c.post("/api/v1/save", headers=headers, content=data)
+    assert c.post(
+        "/api/v1/clear-demo", headers=headers, content="clear-demo"
+    ).json() == {"removed": 1}
+    summary = c.get("/api/v1/overview").json()
+    assert summary["reviews"] == 1 and summary["orders"] == 1
+    assert c.get("/api/v1/receipts").json()[0]["ref"].startswith("KEEP-")
+
+
+def test_alias_receipt(supervisor, monkeypatch):
+    c, path = supervisor
+    monkeypatch.setattr(
+        "bridge.api.GrocyHTTP.catalog",
+        lambda self: {"7": dict(name="Mjölk", unit="l", parent=None, group=False)},
+    )
+    catalog = c.post("/api/v1/catalog", headers=headers).json()
+    raw = c.get("/examples/aliases.eml").content
+    assert c.post("/api/v1/save", headers=headers, content=raw).json()["new"] == 1
+    lines = c.get("/api/v1/receipts").json()[0]["lines"]
+    for i in [0, 2, 3, 4]:
+        l = lines[i]
+        res = c.post(
+            "/api/v1/map",
+            headers=headers,
+            json=dict(
+                product="7",
+                factor="1,5" if i == 0 else "1",
+                source="st",
+                name=l["name"],
+                ean=l.get("ean"),
+                expected=catalog["7"],
+            ),
+        )
+        assert res.status_code == 200
+    prices = c.get("/api/v1/prices").json()
+    assert [float(p["amount"]) for p in prices] == [1.5, 1.5, 1, 1, 1]
+    assert c.post(
+        "/api/v1/clear-demo", headers=headers, content="clear-demo"
+    ).json() == {"removed": 1}
+    assert len(c.get("/api/v1/mappings").json()) == 4

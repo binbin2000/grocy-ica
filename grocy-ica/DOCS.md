@@ -22,3 +22,15 @@ Spara och starta om efter ändringar. Appen ansluter bara på begäran. Ingen la
 ## Säkerhetskopiering
 
 Stoppa appen före säkerhetskopiering. Inkludera appens data i en krypterad Home Assistant-säkerhetskopia och förvara återställningsnyckeln säkert. Databasen ligger i /data/history/history.sqlite. Återställ appen med data och jämför antal köp och totalsumma innan du importerar igen. Säkerhetskopior kan innehålla hemligheter.
+
+## Beta 2 – produkter
+
+Ta en säkerhetskopia före uppdatering. Appen migrerar automatiskt lokala kopplingar till databasschema 3. Använd en separat testinstans av Grocy och HTTPS med betrott certifikat. Inga ändringar skickas till Grocy.
+
+1. Öppna Import → Testa med fiktiva kvitton. Välj det extra testet på 99 kr och importera filen.
+2. Öppna Produkter → Hämta Grocy-produkter. En huvudprodukt med aktiva barn är en grupp. Välj exempelvis Mjölk › Mellanmjölk om Grocy har den strukturen. En fristående produkt går också att välja.
+3. Koppla de två EAN-koderna och de två återstående texterna till samma produkt. För lagerenheten liter använder du faktorn 1,5 för A och 1 för B samt de båda textraderna. Kod A återanvänds på två rader. Fem rader ger totalt sex liter i jämförelsen. Lagersaldot ändras aldrig.
+4. Välj Jämför priser. A kostar 16 kr/l, övriga 17 kr/l. Vid omkoppling räknas historiska priser om med senaste kopplingen.
+5. Rensa testkvitton tar bort identifierade lokala exempel i aktuell butik. Manuella kopplingar bevaras. En fristående avvikelse från en tidigare dag utan matchande testköp kan ligga kvar.
+
+Kopplingar gäller per butik och källenhet. Okänd EAN kräver godkännande. Utan kod behövs ett eget alias per kvittotext. Om samma text står för olika förpackningar ska den lämnas okopplad tills en unik identifierare finns.

@@ -90,3 +90,7 @@ docker run --rm --network none -v "$PWD/tests:/app/tests:ro" --entrypoint python
 ```
 
 The smoke check starts the actual app entrypoint, verifies direct HTTP access is rejected and checks storage as UID 10001. Tests simulate the trusted proxy and remote services. Supervisor installation, Ingress authentication in HA OS, ARM hardware and backup restoration in HA remain unverified.
+
+### Beta 2 mapping rules
+
+The synthetic Vara row accepts a sixth field containing a checksum-valid EAN-8 or EAN-13. Preserve leading zeros. Approval is manual, keyed by store and source unit plus either EAN or exact parsed alias. A new EAN never falls back to a text match. Products with active children are category headings. Aliases and conversions live in SQLite, independent of Grocy custom fields. Use HTTPS with a trusted certificate. Back up schema 2 before upgrading. See [the demo](grocy-ica/DOCS.md).

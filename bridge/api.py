@@ -1,10 +1,12 @@
 """Private review console and Supervisor-only history import."""
 
+import json
 import os
 import secrets
 import sqlite3
 from contextlib import closing
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from threading import Lock
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -12,7 +14,8 @@ from fastapi.responses import HTMLResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from starlette.concurrency import run_in_threadpool
 
-from .domain import GrocyHTTP, migrate, prices
+from .domain import GrocyHTTP, approve, migrate, prices
+from .examples import clear_examples
 from .history import connect, effective, ingest
 from .imap import mailbox
 from .mail import ZONE
@@ -53,7 +56,7 @@ def auth(creds: HTTPBasicCredentials | None = Depends(HTTPBasic(auto_error=False
 
 @app.get("/healthz")
 def ready(db: sqlite3.Connection = Depends(database)):
-    return {"ready": db.execute("pragma user_version").fetchone()[0] == 2}
+    return {"ready": db.execute("pragma user_version").fetchone()[0] == 3}
 
 
 @app.get("/", response_class=HTMLResponse, dependencies=[Depends(auth)])
@@ -79,6 +82,7 @@ def overview(db: sqlite3.Connection = Depends(database)):
     return dict(
         start=start,
         end=end,
+        store=getattr(options, "store", ""),
         orders=len(orders),
         net=sum(o["net"] for o in orders),
         reviews=reviews,
@@ -99,12 +103,53 @@ worker = Lock()
 
 def run_action(action: str, raw: bytes) -> dict:
     opts = app.state.options
-    if action == "grocy":
+    if action == "clear-demo":
+        if raw != b"clear-demo":
+            raise ValueError
+        with closing(connect(os.environ["DATABASE"])) as db:
+            return dict(removed=clear_examples(db, opts.store))
+    if action in ("grocy", "catalog", "map"):
         if not opts.grocy_key:
             raise ValueError
         client = GrocyHTTP(opts.grocy_url, opts.grocy_key.get_secret_value())
         with client.client:
-            return dict(products=len(client.products()))
+            if action == "grocy":
+                return dict(products=len(client.products()))
+            if action == "catalog":
+                return client.catalog()
+            data = json.loads(raw)
+            with closing(connect(os.environ["DATABASE"])) as db:
+                migrate(db)
+                if not any(
+                    o["store"] == opts.store
+                    and line.get("ean") == data.get("ean")
+                    and (line["name"], line["unit"]) == (data["name"], data["source"])
+                    for o in effective(db, *period())
+                    for line in o["lines"]
+                ):
+                    raise ValueError
+                product = data["product"]
+                factor = Decimal(data["factor"].replace(",", "."))
+                if (
+                    not factor.is_finite()
+                    or not Decimal("0.000001") <= factor <= 1000000
+                ):
+                    raise ValueError
+                item = client.catalog()[product]
+                if item["group"] or item != data["expected"]:
+                    raise ValueError
+                approve(
+                    db,
+                    {product: item["unit"]},
+                    opts.store,
+                    data["name"],
+                    data["source"],
+                    product,
+                    factor,
+                    data["name"],
+                    ean=data.get("ean"),
+                )
+                return dict(saved=True)
     start, end = period()
     path = ":memory:" if action in ("preview", "imap") else os.environ["DATABASE"]
     with closing(connect(path)) as db:
@@ -141,6 +186,9 @@ async def action_handler(action: str, request: Request):
         "imap",
         "sync",
         "grocy",
+        "catalog",
+        "map",
+        "clear-demo",
     ):
         raise HTTPException(404)
     if request.headers.get("x-grocy-ica") != "1":
@@ -162,6 +210,10 @@ async def action_handler(action: str, request: Request):
 
 @app.get("/api/v1/{view}", dependencies=[Depends(auth)])
 def report(view: str, db: sqlite3.Connection = Depends(database)):
+    if view == "receipts":
+        return sorted(
+            effective(db, *period()), key=lambda order: order["day"], reverse=True
+        )
     if view == "prices":
         return prices(db, date.min, date.max)
     queries = {
@@ -178,9 +230,10 @@ def report(view: str, db: sqlite3.Connection = Depends(database)):
 @app.get("/examples/{kind}.eml", dependencies=[Depends(auth)])
 def sample(kind: str):
     from fastapi.responses import Response
+
     from .examples import example
 
-    if kind not in ("receipt", "correction", "review"):
+    if kind not in ("receipt", "correction", "review", "aliases"):
         raise HTTPException(404)
     return Response(
         example(kind),

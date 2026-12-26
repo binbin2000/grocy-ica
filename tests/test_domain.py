@@ -195,3 +195,19 @@ def test_crash_after_success(tmp_path):
     db.close()
     assert decide(connect(path), sid, "accept", client, enabled=True) == "pending"
     assert len(client.calls) == 1
+
+
+def test_many_aliases_and_eans(db):
+    line = dict(name="Mjölk", quantity="2", unit="st", net=4800)
+    for alias in ("Mjölk", "MELLANMJÖLK"):
+        approve(db, Catalog(), "s", alias, "st", "milk", D("1.5"), alias)
+        assert convert(db, "s", dict(line, name=alias))["amount"] == 3
+    assert "review" in convert(db, "s", dict(line, name="Okänd"))
+    a, b = "9520000000011", "9520000000028"
+    assert "review" in convert(db, "s", dict(line, ean=a))
+    approve(db, Catalog(), "s", "Mjölk", "st", "milk", D("1.5"), "a", ean=a)
+    approve(db, Catalog(), "s", "Mjölk", "st", "milk", D("1"), "b", ean=b)
+    assert convert(db, "s", dict(line, name="Ny text", ean=a))["amount"] == 3
+    assert convert(db, "s", dict(line, ean=b))["amount"] == 2
+    assert "review" in convert(db, "s", line)
+    assert "review" in convert(db, "other", dict(line, ean=b))

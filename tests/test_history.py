@@ -145,3 +145,20 @@ def test_quarantine():
     )
     assert ingest(db, msg.as_bytes(), *ARGS)["outcome"] == "review:totals"
     assert not effective(db, START, END)
+
+
+def test_barcode():
+    from bridge.mail import Review
+
+    msg = EmailMessage()
+    msg["Subject"] = "Kvitto"
+
+    def build(code):
+        msg.set_content(
+            f"Order: test\nDatum: 2025-01-01\nVara: mat | 1 | st | 10 | 0 | {code}\nAvgift: 0\nBonus: 0\nTotalt: 10\nAtt betala: 10"
+        )
+        return parse(msg.as_bytes(), "s")
+
+    assert build("9520000000011")["lines"][0]["ean"] == "9520000000011"
+    with pytest.raises(Review):
+        build("9520000000012")
