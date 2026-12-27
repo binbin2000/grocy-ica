@@ -1,7 +1,7 @@
 name: Grocy-ICA Beta
 slug: grocy_ica_beta
 description: Inköpshistorik för ICA och anslutning till separat Grocy
-version: "0.1.0-beta.2"
+version: "0.1.0-beta.3"
 url: https://github.com/binbin2000/grocy-ica
 arch: [amd64, aarch64]
 startup: application
@@ -13,10 +13,12 @@ panel_icon: mdi:cart-outline
 panel_title: Mat & inköp Beta
 panel_admin: true
 options:
+  demo_mode: false
   store: "1004219"
   imap_folder: INBOX
   history_days: 365
 schema:
+  demo_mode: bool
   store: str
   history_days: int(1,3660)
   imap_folder: str

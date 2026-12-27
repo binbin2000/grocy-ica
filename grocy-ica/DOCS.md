@@ -34,3 +34,13 @@ Ta en säkerhetskopia före uppdatering. Appen migrerar automatiskt lokala koppl
 5. Rensa testkvitton tar bort identifierade lokala exempel i aktuell butik. Manuella kopplingar bevaras. En fristående avvikelse från en tidigare dag utan matchande testköp kan ligga kvar.
 
 Kopplingar gäller per butik och källenhet. Okänd EAN kräver godkännande. Utan kod behövs ett eget alias per kvittotext. Om samma text står för olika förpackningar ska den lämnas okopplad tills en unik identifierare finns.
+
+## Beta 3 – öva utan Grocy
+
+Aktivera **demo_mode** i appens konfiguration, spara och starta om. Kontrollera att rubriken visar Demoläge. Här är både Grocy och IMAP frånkopplade även om du redan har fyllt i anslutningsuppgifter.
+
+1. Öppna Import och välj **Läs in testkvittot på 99 kr**. Bekräfta.
+2. Öppna Produkter → Visa demoprodukter. Koppla de fyra valen till Mjölk › Mellanmjölk. Använd 1,5 för EAN som slutar på 011 och 1 för övriga.
+3. Välj Jämför priser. Förväntat resultat är två rader på 16 kr/liter och tre på 17 kr/liter.
+
+Stäng av demo_mode och starta om för att återgå till ordinarie historik. Demoköp och demokopplingar ligger kvar separat och förs aldrig över. Ladda om panelen efter lägesbyte.

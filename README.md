@@ -94,3 +94,7 @@ The smoke check starts the actual app entrypoint, verifies direct HTTP access is
 ### Beta 2 mapping rules
 
 The synthetic Vara row accepts a sixth field containing a checksum-valid EAN-8 or EAN-13. Preserve leading zeros. Approval is manual, keyed by store and source unit plus either EAN or exact parsed alias. A new EAN never falls back to a text match. Products with active children are category headings. Aliases and conversions live in SQLite, independent of Grocy custom fields. Use HTTPS with a trusted certificate. Back up schema 2 before upgrading. See [the demo](grocy-ica/DOCS.md).
+
+### Offline Supervisor demo
+
+Enable demo_mode in the app options, save and restart. The default is off. Demo uses history.sqlite.demo with the existing schema, a fictional in-process product catalog and no mailbox access. The UI provides a built-in synthetic receipt. Switching back retains both databases independently. No demo records are promoted. See grocy-ica/DOCS.md for the test sequence.

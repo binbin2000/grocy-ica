@@ -99,3 +99,20 @@ def clear_examples(db, store: str) -> int:
                 (digest(example("review", day)),),
             )
     return removed
+
+
+def demo_catalog() -> dict[str, dict]:
+    """Fictional Grocy hierarchy, with IDs outside the numeric Grocy namespace."""
+    items = {}
+    for group, children, unit in (
+        ("Mjölk", ("Mellanmjölk", "Laktosfri mjölk"), "liter"),
+        ("Smör", ("Normalsaltat", "Osaltat"), "gram"),
+        ("Grädde", ("Vispgrädde", "Matlagningsgrädde"), "liter"),
+    ):
+        key = f"demo-{len(items) + 1}"
+        items[key] = dict(name=group, unit=unit, parent=None, group=True)
+        for child in children:
+            items[f"demo-{len(items) + 1}"] = dict(
+                name=f"{group} › {child}", unit=unit, parent=key, group=False
+            )
+    return items

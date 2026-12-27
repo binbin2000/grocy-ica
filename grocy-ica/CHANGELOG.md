@@ -1,3 +1,7 @@
+# 0.1.0-beta.3
+
+- Optional offline demo with a separate database, built-in test receipt and fictional Grocy catalog.
+
 # 0.1.0-beta.2
 
 - Compact mobile navigation, receipt details, Swedish review messages and selective demo cleanup.

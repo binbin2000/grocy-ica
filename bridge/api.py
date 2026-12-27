@@ -15,7 +15,7 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from starlette.concurrency import run_in_threadpool
 
 from .domain import GrocyHTTP, approve, migrate, prices
-from .examples import clear_examples
+from .examples import clear_examples, demo_catalog
 from .history import connect, effective, ingest
 from .imap import mailbox
 from .mail import ZONE
@@ -24,8 +24,17 @@ from .portal import PAGE
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
 
+def demo_enabled() -> bool:
+    return getattr(getattr(app.state, "options", None), "demo_mode", False)
+
+
+def database_path() -> str:
+    path = os.getenv("DATABASE", "history.sqlite")
+    return path + ".demo" if demo_enabled() else path
+
+
 def database():
-    with closing(connect(os.getenv("DATABASE", "history.sqlite"))) as db:
+    with closing(connect(database_path())) as db:
         migrate(db)
         yield db
 
@@ -87,14 +96,17 @@ def overview(db: sqlite3.Connection = Depends(database)):
         net=sum(o["net"] for o in orders),
         reviews=reviews,
         ha=bool(options),
+        demo=demo_enabled(),
         imap=bool(
             options
+            and not demo_enabled()
             and options.imap_host
             and options.imap_password
             and options.imap_alias
             and options.imap_user
         ),
-        grocy=bool(options and options.grocy_url and options.grocy_key),
+        grocy=demo_enabled()
+        or bool(options and options.grocy_url and options.grocy_key),
     )
 
 
@@ -106,52 +118,57 @@ def run_action(action: str, raw: bytes) -> dict:
     if action == "clear-demo":
         if raw != b"clear-demo":
             raise ValueError
-        with closing(connect(os.environ["DATABASE"])) as db:
+        with closing(connect(database_path())) as db:
             return dict(removed=clear_examples(db, opts.store))
     if action in ("grocy", "catalog", "map"):
-        if not opts.grocy_key:
-            raise ValueError
-        client = GrocyHTTP(opts.grocy_url, opts.grocy_key.get_secret_value())
-        with client.client:
+        if opts.demo_mode:
+            catalog = demo_catalog()
             if action == "grocy":
-                return dict(products=len(client.products()))
-            if action == "catalog":
-                return client.catalog()
-            data = json.loads(raw)
-            with closing(connect(os.environ["DATABASE"])) as db:
-                migrate(db)
-                if not any(
-                    o["store"] == opts.store
-                    and line.get("ean") == data.get("ean")
-                    and (line["name"], line["unit"]) == (data["name"], data["source"])
-                    for o in effective(db, *period())
-                    for line in o["lines"]
-                ):
-                    raise ValueError
-                product = data["product"]
-                factor = Decimal(data["factor"].replace(",", "."))
-                if (
-                    not factor.is_finite()
-                    or not Decimal("0.000001") <= factor <= 1000000
-                ):
-                    raise ValueError
-                item = client.catalog()[product]
-                if item["group"] or item != data["expected"]:
-                    raise ValueError
-                approve(
-                    db,
-                    {product: item["unit"]},
-                    opts.store,
-                    data["name"],
-                    data["source"],
-                    product,
-                    factor,
-                    data["name"],
-                    ean=data.get("ean"),
+                return dict(
+                    products=sum(not p["group"] for p in catalog.values()), demo=True
                 )
-                return dict(saved=True)
+        else:
+            if not opts.grocy_key:
+                raise ValueError
+            client = GrocyHTTP(opts.grocy_url, opts.grocy_key.get_secret_value())
+            with client.client:
+                if action == "grocy":
+                    return dict(products=len(client.products()))
+                catalog = client.catalog()
+        if action == "catalog":
+            return catalog
+        data = json.loads(raw)
+        with closing(connect(database_path())) as db:
+            migrate(db)
+            if not any(
+                o["store"] == opts.store
+                and line.get("ean") == data.get("ean")
+                and (line["name"], line["unit"]) == (data["name"], data["source"])
+                for o in effective(db, *period())
+                for line in o["lines"]
+            ):
+                raise ValueError
+            product = data["product"]
+            factor = Decimal(data["factor"].replace(",", "."))
+            if not factor.is_finite() or not Decimal("0.000001") <= factor <= 1000000:
+                raise ValueError
+            item = catalog[product]
+            if item["group"] or item != data["expected"]:
+                raise ValueError
+            approve(
+                db,
+                {product: item["unit"]},
+                opts.store,
+                data["name"],
+                data["source"],
+                product,
+                factor,
+                data["name"],
+                ean=data.get("ean"),
+            )
+            return dict(saved=True)
     start, end = period()
-    path = ":memory:" if action in ("preview", "imap") else os.environ["DATABASE"]
+    path = ":memory:" if action in ("preview", "imap") else database_path()
     with closing(connect(path)) as db:
         if action in ("preview", "save"):
             results = [ingest(db, raw, start, end, opts.store)]
@@ -193,6 +210,12 @@ async def action_handler(action: str, request: Request):
         raise HTTPException(404)
     if request.headers.get("x-grocy-ica") != "1":
         raise HTTPException(403)
+    if demo_enabled() and action in ("imap", "sync"):
+        raise HTTPException(403)
+    if request.headers.get("x-grocy-mode", "normal") != (
+        "demo" if demo_enabled() else "normal"
+    ):
+        raise HTTPException(409)
     data = bytearray()
     async for chunk in request.stream():
         if len(data) + len(chunk) > 2_000_000:

@@ -247,3 +247,50 @@ def test_alias_receipt(supervisor, monkeypatch):
         "/api/v1/clear-demo", headers=headers, content="clear-demo"
     ).json() == {"removed": 1}
     assert len(c.get("/api/v1/mappings").json()) == 4
+
+
+def test_isolated_demo(supervisor, monkeypatch):
+    from bridge.ha import Options
+
+    c, path = supervisor
+    normal = app.state.options
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("No network clients in demo mode")
+
+    monkeypatch.setattr("bridge.api.GrocyHTTP", forbidden)
+    monkeypatch.setattr("bridge.api.mailbox", forbidden)
+    app.state.options = normal.model_copy(update={"demo_mode": True})
+    demo = {**headers, "X-Grocy-Mode": "demo"}
+    info = c.get("/api/v1/overview").json()
+    assert info["demo"] and not info["imap"] and not path.exists()
+    for action in ("sync", "imap"):
+        assert c.post("/api/v1/" + action, headers=demo).status_code == 403
+    assert c.post("/api/v1/catalog", headers=headers).status_code == 409
+    raw = c.get("/examples/aliases.eml").content
+    assert c.post("/api/v1/save", headers=demo, content=raw).json()["new"] == 1
+    app.state.options = Options(demo_mode=True)
+    catalog = c.post("/api/v1/catalog", headers=demo).json()
+    assert catalog["demo-2"]["name"] == "Mjölk › Mellanmjölk"
+    line = c.get("/api/v1/receipts").json()[0]["lines"][0]
+    mapping = dict(
+        name=line["name"],
+        source="st",
+        ean=line["ean"],
+        factor="1,5",
+        product="demo-2",
+        expected=catalog["demo-2"],
+    )
+    assert c.post("/api/v1/map", headers=demo, json=mapping).json()["saved"]
+    assert c.get("/api/v1/prices").json()[0]["ore_per_unit"] in (
+        "1600",
+        "1.60E+3",
+        1600,
+    )
+    assert not path.exists()
+    app.state.options = normal
+    assert c.post("/api/v1/save", headers=demo, content=raw).status_code == 409
+    assert c.get("/api/v1/overview").json()["orders"] == 0
+    assert c.get("/api/v1/mappings").json() == []
+    app.state.options = Options(demo_mode=True)
+    assert c.get("/api/v1/overview").json()["net"] == 9900

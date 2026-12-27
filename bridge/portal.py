@@ -25,12 +25,14 @@ details,.row{border-bottom:1px solid var(--line);padding:.6rem 0;overflow-wrap:a
 #controls,#reports,#products{padding:1rem}
 @media(max-width:420px){body{padding:.7rem}nav button{font-size:.8rem;padding:.65rem .35rem}header h1{font-size:1.55rem}header p{font-size:.85rem}}
 </style>
-<header>GROCY-ICA · BETA 2<h1>Mat &amp; inköp</h1><p id="period">Inköpshistorik</p></header>
+<header>GROCY-ICA · BETA 3<h1>Mat &amp; inköp</h1><p id="period">Inköpshistorik</p><b id="mode" hidden>Demoläge · Separat historik · Ingen extern anslutning</b></header>
 <div class="grid"><article>Köp<strong id="orders">–</strong></article>
 <article>Varuvärde<strong id="net">–</strong></article>
 <article>Att granska<strong id="reviews">–</strong></article></div>
 <nav><button id="importTab" aria-pressed="true">Import</button><button data-view="receipts">Kvitton</button><button id="productTab">Produkter</button><button data-view="imports">Granska</button></nav>
 <section id="controls" hidden><h2>Importera historik</h2>
+<div id="tour" hidden><p>Prova fem kvittorader för 99 kr. Två rader har samma EAN, så fyra kopplingar räcker.</p>
+<button id="example">Läs in testkvittot på 99 kr</button></div>
 <p>Endast det syntetiska testformatet stöds. Historik påverkar aldrig lagersaldot.</p>
 <details><summary>Testa med fiktiva kvitton</summary>
 <p>Ladda ner en fil och välj den nedan. Använd samma dags filer. Testköpen sparas i betans historik.</p>
@@ -47,7 +49,8 @@ details,.row{border-bottom:1px solid var(--line);padding:.6rem 0;overflow-wrap:a
 <output id="result" aria-live="polite"></output>
 <button id="clear">Rensa testkvitton</button></section>
 <section id="products" hidden><h2>Produkter</h2>
-<p id="setup">Ange Grocys HTTPS-adress och API-nyckel i appens inställningar och starta om.</p>
+<p id="guide" hidden>Välj Mjölk › Mellanmjölk för alla fyra kopplingarna. Ange 1,5 liter för EAN som slutar på 011 och 1 liter för den andra koden och båda textaliasen. Jämför sedan priserna.</p>
+<p id="setup">Vill du öva utan Grocy? Aktivera demo_mode i appens inställningar och starta om. För extern anslutning, ange Grocys HTTPS-adress och API-nyckel i appens inställningar och starta om.</p>
 <button id="load">Hämta Grocy-produkter</button>
 <output id="connection" aria-live="polite"></output>
 <div id="mapping" hidden>
@@ -67,7 +70,7 @@ details,.row{border-bottom:1px solid var(--line);padding:.6rem 0;overflow-wrap:a
 <script>
 const el=id=>document.getElementById(id);
 async function api(path,body){
- const r=await fetch('./api/v1/'+path,body?{method:'POST',headers:{'X-Grocy-ICA':'1','Content-Type':'application/octet-stream'},body}:{});
+ const r=await fetch('./api/v1/'+path,body?{method:'POST',headers:{'X-Grocy-ICA':'1','X-Grocy-Mode':overview?.demo?'demo':'normal','Content-Type':'application/octet-stream'},body}:{});
  if(!r.ok)throw Error('Kontrollera inställningarna och försök igen.');
  return r.json()
 }
@@ -78,13 +81,30 @@ async function refresh(){
  el('net').textContent=(s.net/100).toLocaleString('sv-SE',{style:'currency',currency:'SEK'});
  el('reviews').textContent=s.reviews;
  el('period').textContent=s.start+' – '+s.end+' · Slutliga köp';
+ if(overview&&overview.demo!==s.demo){location.reload();return}
  overview=s;
+ el('mode').hidden=el('tour').hidden=el('guide').hidden=!s.demo;
+ el('load').textContent=s.demo?'Visa demoprodukter':'Hämta Grocy-produkter';
  el('importTab').hidden=!s.ha;
  if(!s.ha&&el('importTab').getAttribute('aria-pressed')==='true')document.querySelector('[data-view=receipts]').click();
  else el('controls').hidden=el('importTab').getAttribute('aria-pressed')!=='true';
  el('imap').hidden=el('sync').hidden=!s.imap;
  el('load').hidden=!s.grocy;el('setup').hidden=s.grocy
 }
+el('example').onclick=async()=>{
+ const button=el('example');button.disabled=true;
+ try{
+ const res=await fetch('./examples/aliases.eml');
+ if(!res.ok)throw Error('Kunde inte läsa exemplet.');
+ const raw=await res.blob();
+ const preview=await api('preview',raw);
+ if(!preview.new||!confirm('Spara testkvittot på 99 kr i demohistoriken?'))return;
+ const result=await api('save',raw);
+ el('result').textContent=result.new?'Testkvittot är sparat. Öppna Produkter och välj Visa demoprodukter.':'Kvittot finns redan i demohistoriken.';
+ await refresh()
+ }catch(e){el('result').textContent=e.message}
+ finally{button.disabled=false}
+};
 el('mail').onchange=()=>el('save').disabled=true;
 for(const id of ['preview','save','imap','sync'])el(id).onclick=async()=>{
  const local=['preview','save'].includes(id),file=el('mail').files[0];
@@ -173,7 +193,7 @@ el('load').onclick=async()=>{
  el('source').replaceChildren(new Option('Välj kvittovara',''));
  sources.forEach((s,i)=>el('source').add(new Option(s.name+' · '+s.source+(s.ean?' · '+s.ean:' · Textalias'),i)));
  el('search').value='';filter();
- el('connection').textContent='Ansluten · '+Object.keys(catalog).length+' produkter'+(sources.length?'':' · Importera ett kvitto för att koppla varor.');
+ el('connection').textContent=(overview.demo?'Lokalt demoregister · ':'Ansluten · ')+Object.values(catalog).filter(p=>!p.group).length+' produkter'+(sources.length?'':' · Importera ett kvitto för att koppla varor.');
  el('mapping').hidden=false
  }catch(e){el('connection').textContent='Kunde inte läsa Grocy. Kontrollera HTTPS-adress, certifikat och API-nyckel.'}
 };

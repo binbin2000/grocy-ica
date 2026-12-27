@@ -11,6 +11,7 @@ from .api import app
 
 
 class Options(BaseModel):
+    demo_mode: bool = False
     store: str = "1004219"
     history_days: int = Field(default=365, ge=1, le=3660)
     imap_folder: str = "INBOX"
