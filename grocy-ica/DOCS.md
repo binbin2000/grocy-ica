@@ -44,3 +44,9 @@ Aktivera **demo_mode** i appens konfiguration, spara och starta om. Kontrollera 
 3. Välj Jämför priser. Förväntat resultat är två rader på 16 kr/liter och tre på 17 kr/liter.
 
 Stäng av demo_mode och starta om för att återgå till ordinarie historik. Demoköp och demokopplingar ligger kvar separat och förs aldrig över. Ladda om panelen efter lägesbyte.
+
+## Beta 4 – inköp
+
+Aktivera demo_mode och starta om. Öppna Inköp. Tryck på förslaget för Mellanmjölk och ändra 7 till 2. Tryck Lägg till. Förslaget visar nu 5 till. Förhandsgranska en testlista eller testkorg och godkänn simuleringen. Ange 1 mottagen förpackning. Kontrollera att 1 finns kvar på listan och 1 i demolagret. Inget skickas till Grocy eller ICA. Testlagret är separat från både kvittohistorik och veckans räkneexempel.
+
+Inköpslistan är lokal i appen. Ordinarie läge och demoläge har separata listor. Listan kan delas med Home Assistant Core via den valfria komponenten grocy_ica. Skapa en separat slumpmässig family_token på minst 32 ASCII-tecken, spara i appens konfiguration och starta om. Använd aldrig Grocys nyckel eller ett HA-token här. Lämna tomt för att stänga åtkomsten. Ingen ny port ska publiceras. Se installationsguiden för komponenten.

@@ -59,4 +59,4 @@ These phases describe deployment and user experience. The M1–M6 acceptance cri
 6. Separate Family Hub dashboard for calendars, chores and reminders.
 7. Personal views, spending reports and opt-in notifications.
 
-Phases 2–7 are planned. Never enable checkout or automatic payment.
+Beta 4 adds a Home Assistant custom component, local shared list and simulated exports. Family Hub templates and Mealie preview are delivered separately. Live validation remains open. Never enable checkout or automatic payment.

@@ -294,3 +294,75 @@ def test_isolated_demo(supervisor, monkeypatch):
     assert c.get("/api/v1/mappings").json() == []
     app.state.options = Options(demo_mode=True)
     assert c.get("/api/v1/overview").json()["net"] == 9900
+
+
+def test_family_isolation(supervisor):
+    c, path = supervisor
+    token = "fictional-family-key-" * 2
+    auth = {"Authorization": "Bearer " + token}
+    assert c.get("/family/v1", headers=auth).status_code == 401
+    app.state.options = Options(family_token=token, demo_mode=True)
+    with TestClient(app, client=("172.30.32.1", 123)) as ha:
+        assert ha.get("/api/v1/receipts", headers=auth).status_code == 403
+        assert ha.get("/family/v1").status_code == 401
+        assert ha.get("/family/v1", headers=auth).json()["items"] == []
+
+        def change(data):
+            return ha.post("/family/v1", headers=auth, json=data)
+
+        assert change(dict(action="add", demo=False, name="Test")).status_code == 409
+        assert (
+            change(dict(action="simulate", demo=True, name="Test")).status_code == 409
+        )
+        row = change(dict(action="add", demo=True, name="Mjölk")).json()["items"][0]
+        edit = dict(row, action="update", done=True, demo=True)
+        assert change(edit).json()["items"][0]["done"]
+        assert change(edit).status_code == 409
+        assert token not in ha.get("/family/v1", headers=auth).text
+    app.state.options = Options(family_token=token)
+    assert c.get("/family/v1", headers=auth).json()["items"] == []
+
+
+def test_simulated_cycle(supervisor):
+    c, _ = supervisor
+    app.state.options = Options(demo_mode=True)
+
+    def post(route, **data):
+        return c.post(
+            "/api/v1/" + route, headers={**headers, "X-Grocy-Mode": "demo"}, json=data
+        )
+
+    def read():
+        return c.get("/api/v1/shopping").json()
+
+    assert read()["demo"]["packs"] == 7
+    assert post("shopping", action_="add").status_code != 200
+    assert (
+        post("shopping", action="add", name="Mellanmjölk 1,5 L", count=2).status_code
+        == 200
+    )
+    assert read()["demo"]["packs"] == 5
+    for target in ("cart", "list"):
+        pid = post("simulate", action="preview", target=target).json()["pid"]
+        assert (
+            post("simulate", action="apply", pid=pid, target=target).json()["status"]
+            == "applied"
+        )
+        assert not post("simulate", action="preview", target=target).json()["delta"]
+        assert (
+            post("simulate", action="apply", pid=pid, target=target).status_code != 200
+        )
+    receipt = dict(
+        action="receive", expected={"demo-milk": 2}, received={"demo-milk": 1}
+    )
+    assert post("simulate", **receipt).json()["stock"] == {"demo-milk": 1}
+    assert post("simulate", **receipt).status_code != 200
+    assert read()["items"][0]["count"] == 1
+    assert c.get("/api/v1/overview").json()["orders"] == 0
+    app.state.options = Options()
+    assert (
+        c.post(
+            "/api/v1/simulate", headers=headers, json={"action": "state"}
+        ).status_code
+        != 200
+    )

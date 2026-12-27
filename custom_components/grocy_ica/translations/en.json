@@ -1,0 +1,1 @@
+{"config":{"step":{"user":{"title":"Connect Grocy-ICA","description":"Enter the app's internal hostname and separate family_token.","data":{"host":"Hostname","token":"Family token"}}},"error":{"cannot_connect":"Check the app hostname and availability.","invalid_auth":"Check the family token."},"abort":{"already_configured":"Grocy-ICA is already configured."}}}

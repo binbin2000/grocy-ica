@@ -25,11 +25,28 @@ details,.row{border-bottom:1px solid var(--line);padding:.6rem 0;overflow-wrap:a
 #controls,#reports,#products{padding:1rem}
 @media(max-width:420px){body{padding:.7rem}nav button{font-size:.8rem;padding:.65rem .35rem}header h1{font-size:1.55rem}header p{font-size:.85rem}}
 </style>
-<header>GROCY-ICA · BETA 3<h1>Mat &amp; inköp</h1><p id="period">Inköpshistorik</p><b id="mode" hidden>Demoläge · Separat historik · Ingen extern anslutning</b></header>
+<header>GROCY-ICA · BETA 4<h1>Mat &amp; inköp</h1><p id="period">Inköpshistorik</p><b id="mode" hidden>Demoläge · Separat historik · Ingen extern anslutning</b></header>
 <div class="grid"><article>Köp<strong id="orders">–</strong></article>
 <article>Varuvärde<strong id="net">–</strong></article>
 <article>Att granska<strong id="reviews">–</strong></article></div>
-<nav><button id="importTab" aria-pressed="true">Import</button><button data-view="receipts">Kvitton</button><button id="productTab">Produkter</button><button data-view="imports">Granska</button></nav>
+<nav><button id="shopTab" hidden>Inköp</button><button id="importTab" aria-pressed="true">Import</button><button data-view="receipts">Kvitton</button><button id="productTab">Produkter</button><button data-view="imports">Granska</button></nav>
+<section id="shop" hidden><h2>Familjens inköpslista</h2>
+<p>Delad lokal lista. Grocys inköpslista påverkas inte.</p>
+<form id="newItem"><label>Vara<input id="itemName" maxlength="120" required list="choices"></label>
+<datalist id="choices"><option>Mellanmjölk 1,5 L</option><option>Smör 500 g</option><option>Vispgrädde 3 dl</option></datalist>
+<label>Antal förpackningar<input id="itemCount" type="number" min="1" max="999" required value="1"></label>
+<button>Lägg till</button></form>
+<output id="shopMessage" aria-live="polite"></output><div id="shoppingRows"></div>
+<div id="demoShop" hidden>
+<h2>Veckoförslag · Exempel</h2><p>12 liter mjölk per vecka i 12 fiktiva veckor. Buffert 1,5 l, hemma 3 l. Förpackning 1,5 l.</p>
+<button id="milk">Förbered förslag</button>
+<h2>Prova ICA lokalt</h2>
+<p>Inget skickas till ICA. Testkorgen känner igen Mellanmjölk 1,5 L, Smör 500 g och Vispgrädde 3 dl. Listan kan även ta emot fritext.</p>
+<button id="listPreview">Förhandsgranska lista</button>
+<button id="cartPreview">Förhandsgranska varukorg</button>
+<div id="transfer"></div>
+<h2>Simulerad mottagning</h2><p>Bekräfta bara de förpackningar som kommit fram. Detta påverkar enbart demolagret.</p>
+<div id="arrival"></div><div id="stock"></div></div></section>
 <section id="controls" hidden><h2>Importera historik</h2>
 <div id="tour" hidden><p>Prova fem kvittorader för 99 kr. Två rader har samma EAN, så fyra kopplingar räcker.</p>
 <button id="example">Läs in testkvittot på 99 kr</button></div>
@@ -82,7 +99,7 @@ async function refresh(){
  el('reviews').textContent=s.reviews;
  el('period').textContent=s.start+' – '+s.end+' · Slutliga köp';
  if(overview&&overview.demo!==s.demo){location.reload();return}
- overview=s;
+ overview=s;el('shopTab').hidden=!s.ha;
  el('mode').hidden=el('tour').hidden=el('guide').hidden=!s.demo;
  el('load').textContent=s.demo?'Visa demoprodukter':'Hämta Grocy-produkter';
  el('importTab').hidden=!s.ha;
@@ -122,7 +139,7 @@ for(const id of ['preview','save','imap','sync'])el(id).onclick=async()=>{
  }catch(e){el('result').textContent=e.message}
 };
 function show(panel,tab){
- for(const id of ['controls','reports','products'])el(id).hidden=id!==panel;
+ for(const id of ['controls','reports','products','shop'])el(id).hidden=id!==panel;
  for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(b===tab))
 }
 el('importTab').onclick=()=>show('controls',el('importTab'));
@@ -208,5 +225,58 @@ el('link').onclick=async()=>{
  catch(e){el('saved').textContent='Kontrollera enheter och faktor. Hämta sedan produktlistan igen.'}
  finally{el('link').disabled=false}
 };
+const post=(route,data)=>api(route,JSON.stringify(data));
+const simulate=data=>post('simulate',data);
+function guard(fn){return async e=>{
+ e?.preventDefault();
+ el('shopMessage').textContent='';
+ try{await fn()}catch(err){el('shopMessage').textContent='Kunde inte uppdatera. Öppna Inköp igen och kontrollera listan.'}
+}}
+async function renderShopping(){
+ const state=await api('shopping'),rows=el('shoppingRows');
+ rows.replaceChildren();el('transfer').replaceChildren();
+ for(const row of state.items){
+ const line=add(rows,'div','');line.className='row';
+ add(line,'span',(row.done?'✓ ':'')+row.count+' × '+row.name+' ');
+ add(line,'button',row.done?'Ångra':'Klar').onclick=guard(async()=>{
+ await post('shopping',{...row,action:'update',done:!row.done});await renderShopping()
+ })
+ }
+ if(!state.items.length)rows.textContent='Listan är tom.';
+ el('demoShop').hidden=!state.demo;
+ if(!state.demo)return;
+ el('milk').textContent=state.demo.listed+' på listan · Förbered '+state.demo.packs+' till';
+ el('milk').disabled=!state.demo.packs;
+ el('milk').onclick=()=>{el('itemName').value='Mellanmjölk 1,5 L';el('itemCount').value=state.demo.packs;el('itemCount').focus()};
+ const received=await simulate({action:'state'}),arrival=el('arrival'),counts={};
+ arrival.replaceChildren();el('stock').replaceChildren();
+ for(const [code,n] of Object.entries(received.cart)){
+ const label=add(arrival,'label',received.products[code]+' · högst '+n);
+ const input=counts[code]=add(label,'input','');input.type='number';input.min=0;input.max=n;input.value=0
+ }
+ if(Object.keys(counts).length)add(arrival,'button','Bekräfta demoleverans').onclick=guard(async()=>{
+ const amounts=Object.fromEntries(Object.entries(counts).map(([k,v])=>[k,Number(v.value)]));
+ if(!Object.values(amounts).some(n=>n>0)||!confirm('Registrera angivna mängder i demolagret?'))return;
+ await simulate({action:'receive',expected:received.cart,received:amounts});await renderShopping()
+ });else arrival.textContent='Inget i testkorgen.';
+ for(const [key,n] of Object.entries(received.stock))add(el('stock'),'p','Demolager: '+n+' × '+received.products[key])
+}
+el('shopTab').onclick=guard(async()=>{show('shop',el('shopTab'));await renderShopping()});
+el('newItem').onsubmit=guard(async()=>{
+ await post('shopping',{action:'add',name:el('itemName').value,count:Number(el('itemCount').value)});
+ el('newItem').reset();await renderShopping()
+});
+for(const target of ['list','cart'])el(target+'Preview').onclick=guard(async()=>{
+ const box=el('transfer');box.replaceChildren();
+ let p;
+ try{p=await simulate({target,action:'preview'})}catch(e){box.textContent='Kontrollera att det finns öppna rader och att alla varor stöds av valt mål.';return}
+ add(box,'b',target==='cart'?'Testkorg':'Testlista');
+ for(const [name,n] of Object.entries(p.delta))add(box,'p','+ '+n+' × '+name);
+ if(!Object.keys(p.delta).length){add(box,'p','Inget att lägga till.');return}
+ add(box,'button','Godkänn simulering').onclick=guard(async()=>{
+ const result=await simulate({target,action:'apply',pid:p.pid});
+ await renderShopping();el('transfer').textContent=result.status==='applied'?'Simuleringen är klar.':'Kontrollera åtgärdsloggen.'
+ })
+});
 refresh().catch(()=>el('period').textContent='Kunde inte läsa historiken.')
 </script></html>"""

@@ -98,3 +98,16 @@ The synthetic Vara row accepts a sixth field containing a checksum-valid EAN-8 o
 ### Offline Supervisor demo
 
 Enable demo_mode in the app options, save and restart. The default is off. Demo uses history.sqlite.demo with the existing schema, a fictional in-process product catalog and no mailbox access. The UI provides a built-in synthetic receipt. Switching back retains both databases independently. No demo records are promoted. See grocy-ica/DOCS.md for the test sequence.
+
+### Beta 4 – Home Assistant companion integration
+
+The app and component are separate installs. The app alone provides the local list and simulated shopping cycle. The optional component uses native sensor, button and todo entities. See [installation](INSTALL-HA.md). The component follows the HACS custom integration layout. The beta branch has not been published as a default-branch HACS release. Install from the supplied archive for now.
+
+Run from the repository root with Python 3.12. The two HA smoke tests use a temporary configuration, simulated transport and Home Assistant Core 2024.12.5. They exercise config flow, registration, entity behavior, events and unloading. The normal pytest suite does not require Core.
+
+```sh
+python -m venv /tmp/haenv
+/tmp/haenv/bin/pip install homeassistant==2024.12.5
+PYTHONPATH=. /tmp/haenv/bin/python scripts/check_hass.py
+PYTHONPATH=. /tmp/haenv/bin/python scripts/check_hass_load.py
+```

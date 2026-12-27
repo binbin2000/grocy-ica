@@ -14,6 +14,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from starlette.concurrency import run_in_threadpool
 
+from . import household
 from .domain import GrocyHTTP, approve, migrate, prices
 from .examples import clear_examples, demo_catalog
 from .history import connect, effective, ingest
@@ -41,7 +42,14 @@ def database():
 
 @app.middleware("http")
 async def ingress(request: Request, call_next):
-    if hasattr(app.state, "options") and (
+    if request.url.path == "/family/v1" and hasattr(app.state, "options"):
+        token = app.state.options.family_token.get_secret_value()
+        if len(token) < 32 or not secrets.compare_digest(
+            request.headers.get("authorization", "").encode(),
+            ("Bearer " + token).encode(),
+        ):
+            return HTMLResponse(status_code=401)
+    elif hasattr(app.state, "options") and (
         not request.client or request.client.host != "172.30.32.2"
     ):
         return HTMLResponse(status_code=403)
@@ -115,6 +123,19 @@ worker = Lock()
 
 def run_action(action: str, raw: bytes) -> dict:
     opts = app.state.options
+    if action in ("shopping", "simulate"):
+        with closing(connect(database_path())) as db:
+            migrate(db)
+            household.setup(db)
+            payload = json.loads(raw)
+            if action == "simulate":
+                if not opts.demo_mode:
+                    raise ValueError
+                if payload["action"] in ("state", "receive"):
+                    return household.receive_demo(db, opts.store, payload)
+                return household.export_demo(db, opts.store, payload)
+            household.change(db, payload)
+            return {"saved": True}
     if action == "clear-demo":
         if raw != b"clear-demo":
             raise ValueError
@@ -206,6 +227,8 @@ async def action_handler(action: str, request: Request):
         "catalog",
         "map",
         "clear-demo",
+        "shopping",
+        "simulate",
     ):
         raise HTTPException(404)
     if request.headers.get("x-grocy-ica") != "1":
@@ -233,6 +256,12 @@ async def action_handler(action: str, request: Request):
 
 @app.get("/api/v1/{view}", dependencies=[Depends(auth)])
 def report(view: str, db: sqlite3.Connection = Depends(database)):
+    if view == "shopping":
+        household.setup(db)
+        return dict(
+            items=household.items(db),
+            demo=household.milk_demo(db, period()[1]) if demo_enabled() else None,
+        )
     if view == "receipts":
         return sorted(
             effective(db, *period()), key=lambda order: order["day"], reverse=True
@@ -263,3 +292,22 @@ def sample(kind: str):
         media_type="message/rfc822",
         headers={"Content-Disposition": f'attachment; filename="{kind}.eml"'},
     )
+
+
+@app.api_route("/family/v1", methods=["GET", "POST"])
+def family(
+    request: Request,
+    payload: dict | None = None,
+    db: sqlite3.Connection = Depends(database),
+):
+    if not hasattr(app.state, "options") or request.url.path != "/family/v1":
+        raise HTTPException(404)
+    if request.method == "POST":
+        if not payload or payload.get("demo") is not demo_enabled():
+            raise HTTPException(409)
+        household.setup(db)
+        try:
+            household.change(db, payload)
+        except (ValueError, TypeError, KeyError, AttributeError):
+            raise HTTPException(409) from None
+    return household.summary(db, *period(), demo_enabled())

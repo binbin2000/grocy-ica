@@ -20,8 +20,20 @@ jobs:
       - run: docker build --target ha -t grocy-ica-ha:test .
       - run: sh scripts/check-ha.sh
       - run: docker run --rm --network none -v "$PWD/tests:/app/tests:ro" --entrypoint python grocy-ica-ha:test -m pytest -q -p no:cacheprovider
+  home-assistant:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install homeassistant==2024.12.5
+      - run: PYTHONPATH=. python scripts/check_hass.py
+      - run: PYTHONPATH=. python scripts/check_hass_load.py
   publish:
-    needs: test
+    needs: [test, home-assistant]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     permissions:
@@ -72,7 +84,7 @@ jobs:
           labels: ${{ steps.ha.outputs.labels }}
   beta:
     if: github.event_name == 'push' && github.ref == 'refs/heads/beta'
-    needs: test
+    needs: [test, home-assistant]
     runs-on: ubuntu-latest
     permissions:
       contents: read

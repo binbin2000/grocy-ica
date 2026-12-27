@@ -1,3 +1,8 @@
+# 0.1.0-beta.4
+
+- Local shared list, optional token-authenticated Home Assistant integration and shopping dashboard.
+- Simulated list and cart previews, weekly milk example, partial demo receipt and isolated demo stock.
+
 # 0.1.0-beta.3
 
 - Optional offline demo with a separate database, built-in test receipt and fictional Grocy catalog.
